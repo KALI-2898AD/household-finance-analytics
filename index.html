@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Household Finance Analytics</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6757'/%3E%3Cpath d='M7 16 16 9l9 7v9h-6v-7h-6v7H7z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-8.5Z"/><path d="M2.5 12.5 12 4l9.5 8.5" fill="none"/></svg>
+      </div>
+      <span>Hearth</span>
+    </div>
+
+    <nav class="nav" aria-label="Primary navigation">
+      <button class="nav-item active" data-view="Overview">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+        <span>Overview</span>
+      </button>
+      <button class="nav-item" data-view="Transactions">
+        <svg viewBox="0 0 24 24"><path d="M7 7h13l-3-3M17 17H4l3 3M20 7l-3 3M4 17l3-3"/></svg>
+        <span>Transactions</span>
+      </button>
+      <button class="nav-item" data-view="Budget">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/><path d="M12 12l6.4 6.4"/></svg>
+        <span>Budget</span>
+      </button>
+      <button class="nav-item" data-view="Goals">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+        <span>Goals</span>
+      </button>
+      <button class="nav-item" data-view="Reports">
+        <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        <span>Reports</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-bottom">
+      <button class="nav-item" data-view="Settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2H12v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L7.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H5.8v-2.6H6a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L7.2 8l1.8-1.8.1.1A1.7 1.7 0 0 0 11 6.6a1.7 1.7 0 0 0 1-1.6v-.2h2.6V5a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.4 8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2V14h-.2a1.7 1.7 0 0 0-1.2 1Z"/></svg>
+        <span>Settings</span>
+      </button>
+      <div class="profile">
+        <div class="avatar">AM</div>
+        <div>
+          <strong>Alex Morgan</strong>
+          <small>alex@hearth.com</small>
+        </div>
+        <button class="icon-button more" aria-label="Profile menu">•••</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">DECEMBER 2026</p>
+        <h1>Good morning, Alex</h1>
+      </div>
+      <div class="actions">
+        <button class="icon-button" id="searchButton" aria-label="Search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        </button>
+        <button class="icon-button notification" aria-label="Notifications">
+          <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
+          <span></span>
+        </button>
+        <button class="primary-button" id="addTransaction">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          Add transaction
+        </button>
+      </div>
+    </header>
+
+    <section class="summary-grid" aria-label="Financial summary">
+      <article class="metric-card">
+        <div class="metric-head">
+          <span>Net worth</span>
+          <button class="icon-button small" aria-label="Net worth options">•••</button>
+        </div>
+        <div class="metric-value">$124,680</div>
+        <div class="metric-change positive">
+          <svg viewBox="0 0 16 16"><path d="M3 11 8 6l3 3 3-5"/></svg>
+          <strong>8.4%</strong>
+          <span>from last month</span>
+        </div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-head">
+          <span>Monthly income</span>
+          <span class="status-badge">THIS MONTH</span>
+        </div>
+        <div class="metric-value">$8,420</div>
+        <div class="metric-change positive">
+          <svg viewBox="0 0 16 16"><path d="M3 11 8 6l3 3 3-5"/></svg>
+          <strong>3.2%</strong>
+          <span>from last month</span>
+        </div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-head">
+          <span>Monthly expenses</span>
+          <span class="status-badge">THIS MONTH</span>
+        </div>
+        <div class="metric-value">$5,186</div>
+        <div class="metric-change negative">
+          <svg viewBox="0 0 16 16"><path d="M3 5l5 5 3-3 3 5"/></svg>
+          <strong>2.1%</strong>
+          <span>from last month</span>
+        </div>
+      </article>
+    </section>
+
+    <section class="content-grid">
+      <article class="panel cash-flow">
+        <div class="panel-header">
+          <div>
+            <p class="panel-kicker">Cash flow</p>
+            <h2>$3,234 <span>net cash flow</span></h2>
+          </div>
+          <div class="range-toggle" role="tablist" aria-label="Chart range">
+            <button class="active" role="tab">1M</button>
+            <button role="tab">3M</button>
+            <button role="tab">6M</button>
+            <button role="tab">1Y</button>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <div class="y-axis"><span>$10k</span><span>$7.5k</span><span>$5k</span><span>$2.5k</span><span>$0</span></div>
+          <div class="chart">
+            <div class="grid-line l1"></div><div class="grid-line l2"></div><div class="grid-line l3"></div><div class="grid-line l4"></div>
+            <svg class="area-chart" viewBox="0 0 800 220" preserveAspectRatio="none" role="img" aria-label="Income and expense trend">
+              <defs>
+                <linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#55a58a" stop-opacity=".25"/>
+                  <stop offset="100%" stop-color="#55a58a" stop-opacity=".02"/>
+                </linearGradient>
+              </defs>
+              <path class="income-area" d="M0 170 C70 150 95 145 140 152 C190 160 220 130 270 138 C330 148 350 112 400 120 C450 128 480 95 530 103 C580 111 620 72 670 82 C720 92 750 58 800 48 L800 220 L0 220Z"/>
+              <path class="income-line" d="M0 170 C70 150 95 145 140 152 C190 160 220 130 270 138 C330 148 350 112 400 120 C450 128 480 95 530 103 C580 111 620 72 670 82 C720 92 750 58 800 48"/>
+              <path class="expense-line" d="M0 190 C60 186 100 180 140 184 C195 188 220 176 270 178 C325 181 350 166 400 170 C450 174 480 158 530 162 C580 166 620 145 670 152 C720 159 760 146 800 140"/>
+              <circle class="chart-point" cx="530" cy="103" r="5"/>
+            </svg>
+            <div class="chart-tooltip"><strong>$8,420</strong><span>Dec 18</span></div>
+            <div class="x-axis"><span>Dec 1</span><span>Dec 5</span><span>Dec 10</span><span>Dec 15</span><span>Dec 20</span><span>Dec 25</span><span>Dec 30</span></div>
+          </div>
+        </div>
+        <div class="chart-legend">
+          <span><i class="dot income"></i>Income</span>
+          <span><i class="dot expense"></i>Expenses</span>
+        </div>
+      </article>
+
+      <article class="panel budget-panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-kicker">December budget</p>
+            <h2>$5,186 <span>of $6,500</span></h2>
+          </div>
+          <button class="icon-button small" aria-label="Budget options">•••</button>
+        </div>
+        <div class="progress-track"><div class="progress-fill"></div></div>
+        <div class="budget-list">
+          <div class="budget-row"><div class="budget-name"><i class="cat-icon home">⌂</i><span>Housing</span></div><strong>$2,100 <small>of $2,100</small></strong></div>
+          <div class="budget-row"><div class="budget-name"><i class="cat-icon food">◉</i><span>Food & dining</span></div><strong>$924 <small>of $1,200</small></strong></div>
+          <div class="budget-row"><div class="budget-name"><i class="cat-icon transport">◆</i><span>Transportation</span></div><strong>$486 <small>of $650</small></strong></div>
+          <div class="budget-row"><div class="budget-name"><i class="cat-icon leisure">✦</i><span>Entertainment</span></div><strong>$318 <small>of $500</small></strong></div>
+        </div>
+        <button class="text-button">View full budget <span>→</span></button>
+      </article>
+
+      <article class="panel transactions-panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-kicker">Recent activity</p>
+            <h2>Transactions</h2>
+          </div>
+          <button class="text-button" id="viewAll">View all <span>→</span></button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th class="align-right">AMOUNT</th></tr></thead>
+            <tbody>
+              <tr><td><div class="transaction"><i class="merchant payroll">M</i><div><strong>Acme Corporation</strong><small>Monthly salary</small></div></div></td><td><span class="category-pill income-pill">Income</span></td><td>Dec 28, 2026</td><td class="amount positive-amount">+$8,420.00</td></tr>
+              <tr><td><div class="transaction"><i class="merchant market">F</i><div><strong>Fresh Market</strong><small>Groceries</small></div></div></td><td><span class="category-pill">Food & dining</span></td><td>Dec 27, 2026</td><td class="amount">-$86.42</td></tr>
+              <tr><td><div class="transaction"><i class="merchant utility">E</i><div><strong>City Energy</strong><small>Electric utility</small></div></div></td><td><span class="category-pill">Utilities</span></td><td>Dec 26, 2026</td><td class="amount">-$142.18</td></tr>
+              <tr><td><div class="transaction"><i class="merchant transit">T</i><div><strong>Metro Transit</strong><small>Transportation</small></div></div></td><td><span class="category-pill">Transportation</span></td><td>Dec 25, 2026</td><td class="amount">-$24.00</td></tr>
+              <tr><td><div class="transaction"><i class="merchant stream">N</i><div><strong>StreamBox</strong><small>Entertainment</small></div></div></td><td><span class="category-pill">Entertainment</span></td><td>Dec 24, 2026</td><small></td><td class="amount">-$18.99</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel goals-panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-kicker">Savings goals</p>
+            <h2>Goals</h2>
+          </div>
+          <button class="icon-button small" aria-label="Add goal">+</button>
+        </div>
+        <div class="goal">
+          <div class="goal-ring" style="--progress: 72"><div><strong>72%</strong></div></div>
+          <div class="goal-info"><strong>Emergency fund</strong><span>$18,240 <small>of $25,000</small></span></div>
+        </div>
+        <div class="goal">
+          <div class="goal-ring vacation" style="--progress: 58"><div><strong>58%</strong></div></div>
+          <div class="goal-info"><strong>Summer vacation</strong><span>$3,480 <small>of $6,000</small></span></div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header"><h2 id="modalTitle">Add transaction</h2><button class="icon-button small" id="closeModal">×</button></div>
+      <form id="transactionForm">
+        <label>Merchant<input name="merchant" required placeholder="e.g. Grocery store"></label>
+        <div class="form-row"><label>Amount<input name="amount" required type="number" step="0.01" placeholder="0.00"></label><label>Category<select name="category"><option>Food & dining</option><option>Housing</option><option>Transportation</option><option>Entertainment</option><option>Income</option></select></label></div>
+        <button type="submit" class="primary-button">Save transaction</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
