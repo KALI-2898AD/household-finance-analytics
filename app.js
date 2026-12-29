@@ -50,3 +50,25 @@ document.getElementById('transactionForm').addEventListener('submit', (event) =>
   event.currentTarget.reset();
   closeModal();
 });
+
+fetch('data/processed/kpi_summary.json')
+  .then((response) => {
+    if (!response.ok) throw new Error('KPI data unavailable');
+    return response.json();
+  })
+  .then((kpis) => {
+    const currency = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: 0,
+    });
+    const income = document.getElementById('incomeKpi');
+    const expenses = document.getElementById('expenseKpi');
+    const cashFlow = document.getElementById('cashFlowKpi');
+    if (income) income.textContent = currency.format(kpis.latest_month_income);
+    if (expenses) expenses.textContent = currency.format(kpis.latest_month_expenses);
+    if (cashFlow) cashFlow.textContent = currency.format(kpis.latest_month_net_cash_flow);
+  })
+  .catch(() => {
+    // The static KPI values remain visible when data is unavailable.
+  });
