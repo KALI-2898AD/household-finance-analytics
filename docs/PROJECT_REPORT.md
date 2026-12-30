@@ -65,6 +65,12 @@ The monthly summary is the authoritative source for total income, total outgoing
 
 The IQR check is applied to category aggregates only. It can identify a category whose total is far from other category totals, but cannot detect unusual individual payments. Merchant ranking uses amounts explicitly provided; merchants without amounts remain unranked.
 
+## Suggested data model
+
+The current model is a set of aggregate facts: `MonthlySummary`, `ExpenseCategories`, `IncomingSenders`, `OutgoingRecipients`, and `MerchantSpending`. Use a `DimMonth` with a month key and one-to-many links to each fact. Use `DimCategory` for category facts. Separate `DimSender`, `DimRecipient`, and `DimMerchant` dimensions can filter their matching entity facts; do not unify people based only on name similarity.
+
+For a future complete export, create `Transactions` with transaction ID (text), transaction date (date), direction (category/text), amount (decimal currency), category key, and merchant/recipient key. Add a daily `DimDate` (date type) with a one-to-many relationship to `Transactions[transaction_date]`. The current aggregates cannot use that daily relationship because exact payment dates are absent.
+
 ## Dashboard explanation
 
 - **Overview**: reported income, outgoings, net flow, transaction count, average gross movement per reported payment, highest category, inflow/outflow comparison, and reconciliation summary.

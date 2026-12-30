@@ -14,17 +14,20 @@ Alternatively, connect to the local MySQL tables documented in `sql/schema.sql`.
 
 ## Model and relationships
 
-Create `DimMonth` from the distinct `report_month` values. Add the summary row's `report_month` value to the four aggregate CSVs during Power Query import because their source grain is one monthly snapshot. Create `DimCategory` from distinct category values across the expense and merchant data.
+Create `DimMonth` from the distinct `report_month` values. Add the summary row's `report_month` value to the four aggregate CSVs during Power Query import because their source grain is one monthly snapshot. Create `DimCategory`, `DimMerchant`, `DimRecipient`, and `DimSender` from distinct names in their corresponding inputs.
 
 Set one-to-many, single-direction relationships:
 
 - `DimMonth[report_month]` -> each aggregate fact's `[report_month]`
 - `DimCategory[category]` -> `ExpenseCategories[category]`
 - `DimCategory[category]` -> `MerchantSpending[category]`
+- `DimMerchant[merchant]` -> `MerchantSpending[merchant]`
+- `DimRecipient[recipient]` -> `OutgoingRecipients[recipient]`
+- `DimSender[sender]` -> `IncomingSenders[sender]`
 
 Keep incoming senders and outgoing recipients as separate fact tables. Do not relate recipient rows to expense categories. Amount columns are decimal/currency, transaction counts are whole numbers, and unknown amount/count values are blank. Use a month field for the period slicer: exact transaction dates were not supplied.
 
-For a future complete ledger, add `Transactions` with transaction ID, transaction date, direction, amount, category key and merchant/recipient key; relate its date key to a proper `DimDate`. Do not derive that ledger from the current aggregates.
+For a future complete ledger, add `Transactions` with transaction ID, transaction date, direction, amount, category key and merchant/recipient key. Create a daily `DimDate[Date]` and relate it one-to-many to `Transactions[transaction_date]`. Do not derive that ledger from the current aggregates; `DimDate` cannot filter this month-only summary by day.
 
 ## Measures
 

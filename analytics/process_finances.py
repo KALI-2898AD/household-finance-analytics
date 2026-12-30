@@ -39,11 +39,26 @@ def read_source_data() -> dict[str, pd.DataFrame]:
 
 
 def amount_column(frame: pd.DataFrame, column: str) -> pd.Series:
-    return pd.to_numeric(frame[column], errors="coerce")
+    raw = frame[column].astype("string")
+    parsed = pd.to_numeric(raw, errors="coerce")
+    invalid = parsed.isna() & raw.notna() & raw.str.strip().ne("")
+    if invalid.any():
+        raise ValueError(f"{column} contains invalid numeric values: {raw[invalid].tolist()}")
+    return parsed
 
 
 def analyze(data: dict[str, pd.DataFrame]) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
     summary_row = data["summary"].iloc[0]
+    for key in ("categories", "outgoing", "incoming", "merchants"):
+        if data[key].empty:
+            raise ValueError(f"{key} CSV must contain at least one data row.")
+    required_summary_numbers = (
+        "total_transactions", "incoming_amount", "incoming_count",
+        "outgoing_amount", "outgoing_count", "net_cash_flow",
+    )
+    for column in required_summary_numbers:
+        if pd.isna(pd.to_numeric(summary_row[column], errors="coerce")):
+            raise ValueError(f"Monthly summary field {column} must be a valid number.")
     categories = data["categories"].copy()
     categories["amount"] = amount_column(categories, "amount")
     categories["transaction_count"] = amount_column(categories, "transaction_count")
@@ -56,6 +71,20 @@ def analyze(data: dict[str, pd.DataFrame]) -> tuple[dict, pd.DataFrame, pd.DataF
     incoming["transaction_count"] = amount_column(incoming, "transaction_count")
     merchants = data["merchants"].copy()
     merchants["amount"] = amount_column(merchants, "amount")
+    for frame, columns, label in (
+        (categories, ("amount", "transaction_count"), "category"),
+        (outgoing, ("amount",), "recipient"),
+        (incoming, ("amount",), "sender"),
+    ):
+        for column in columns:
+            if frame[column].isna().any():
+                raise ValueError(f"{label} {column} values are required; use blanks only where the source omits an optional field.")
+    if not np.equal(
+        amount_column(data["summary"], "total_transactions").to_numpy() % 1, 0
+    ).all():
+        raise ValueError("The monthly total transaction count must be a whole number.")
+    if not np.equal(categories["transaction_count"].to_numpy() % 1, 0).all():
+        raise ValueError("Category transaction counts must be whole numbers.")
 
     total_income = Decimal(str(summary_row["incoming_amount"]))
     total_expenses = Decimal(str(summary_row["outgoing_amount"]))
@@ -69,6 +98,18 @@ def analyze(data: dict[str, pd.DataFrame]) -> tuple[dict, pd.DataFrame, pd.DataF
     transaction_count = int(summary_row["total_transactions"])
     if income_count + expense_count != transaction_count:
         raise ValueError("Incoming and outgoing transaction counts do not match the reported total.")
+    if net_cash_flow != total_income - total_expenses:
+        raise ValueError("Net cash flow does not equal reported income minus reported expenses.")
+    if (categories["amount"] < 0).any() or (categories["transaction_count"] < 0).any():
+        raise ValueError("Category amounts and counts must be non-negative.")
+    for frame, key, label in (
+        (categories, "category", "category"),
+        (outgoing, "recipient", "recipient"),
+        (incoming, "sender", "sender"),
+        (merchants, "merchant", "merchant"),
+    ):
+        if frame[key].isna().any() or frame[key].str.strip().eq("").any():
+            raise ValueError(f"Every {label} row must have a non-empty name.")
 
     category_share = np.divide(
         categories["amount"].to_numpy(dtype=float),

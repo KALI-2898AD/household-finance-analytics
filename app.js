@@ -51,40 +51,50 @@ function parseCsv(text) {
   ])));
 }
 
+function requiredNumber(value, label) {
+  if (value === '' || !Number.isFinite(Number(value))) throw new Error(`${label} must be a valid number.`);
+  return Number(value);
+}
+
+function optionalNumber(value, label) {
+  if (value === '') return null;
+  return requiredNumber(value, label);
+}
+
 function normalizeData(inputs) {
   const summaryRow = inputs.summary[0];
   if (!summaryRow) throw new Error('The reporting summary CSV has no data row.');
   const summary = {
     report_month: summaryRow.report_month,
     currency: summaryRow.currency,
-    total_transactions: Number(summaryRow.total_transactions),
-    incoming_amount: Number(summaryRow.incoming_amount),
-    incoming_count: Number(summaryRow.incoming_count),
-    outgoing_amount: Number(summaryRow.outgoing_amount),
-    outgoing_count: Number(summaryRow.outgoing_count),
-    net_cash_flow: Number(summaryRow.net_cash_flow),
+    total_transactions: requiredNumber(summaryRow.total_transactions, 'Total transactions'),
+    incoming_amount: requiredNumber(summaryRow.incoming_amount, 'Incoming amount'),
+    incoming_count: requiredNumber(summaryRow.incoming_count, 'Incoming count'),
+    outgoing_amount: requiredNumber(summaryRow.outgoing_amount, 'Outgoing amount'),
+    outgoing_count: requiredNumber(summaryRow.outgoing_count, 'Outgoing count'),
+    net_cash_flow: requiredNumber(summaryRow.net_cash_flow, 'Net cash flow'),
   };
   const categories = inputs.categories.map((row) => ({
     category: row.category,
-    amount: Number(row.amount),
-    transaction_count: Number(row.transaction_count),
+    amount: requiredNumber(row.amount, `Amount for category "${row.category}"`),
+    transaction_count: requiredNumber(row.transaction_count, `Count for category "${row.category}"`),
   }));
   const outgoing = inputs.outgoing.map((row) => ({
     recipient: row.recipient,
-    amount: Number(row.amount),
-    transaction_count: row.transaction_count === '' ? null : Number(row.transaction_count),
+    amount: requiredNumber(row.amount, `Amount for recipient "${row.recipient}"`),
+    transaction_count: optionalNumber(row.transaction_count, `Count for recipient "${row.recipient}"`),
     details_status: row.details_status,
   }));
   const incoming = inputs.incoming.map((row) => ({
     sender: row.sender,
-    amount: Number(row.amount),
-    transaction_count: row.transaction_count === '' ? null : Number(row.transaction_count),
+    amount: requiredNumber(row.amount, `Amount for sender "${row.sender}"`),
+    transaction_count: optionalNumber(row.transaction_count, `Count for sender "${row.sender}"`),
     details_status: row.details_status,
   }));
   const merchants = inputs.merchants.map((row) => ({
     merchant: row.merchant,
     category: row.category,
-    amount: row.amount === '' ? null : Number(row.amount),
+    amount: optionalNumber(row.amount, `Amount for merchant "${row.merchant}"`),
     amount_status: row.amount_status,
     notes: row.notes,
   }));
@@ -99,9 +109,26 @@ function validateData(data) {
   }
   for (const key of ['categories', 'outgoing', 'incoming', 'merchants']) {
     if (!Array.isArray(data[key])) throw new Error(`Missing ${key} dataset.`);
+    if (!data[key].length) throw new Error(`${key} CSV must contain at least one data row.`);
+  }
+  if (!/^\d{4}-\d{2}$/.test(data.summary.report_month) || data.summary.currency !== 'INR') {
+    throw new Error('The summary must use a YYYY-MM month and INR currency.');
+  }
+  for (const field of ['total_transactions', 'incoming_count', 'outgoing_count']) {
+    if (!Number.isInteger(data.summary[field]) || data.summary[field] < 0) {
+      throw new Error(`${field} must be a non-negative whole number.`);
+    }
+  }
+  if (Math.abs(data.summary.net_cash_flow - (data.summary.incoming_amount - data.summary.outgoing_amount)) > 0.01) {
+    throw new Error('Net cash flow does not equal income minus outgoing expenses.');
   }
   if (data.summary.total_transactions !== data.summary.incoming_count + data.summary.outgoing_count) {
     throw new Error('The total transaction count does not equal incoming plus outgoing counts.');
+  }
+  for (const row of data.categories) {
+    if (!row.category || row.amount < 0 || !Number.isInteger(row.transaction_count) || row.transaction_count < 0) {
+      throw new Error('Category names, non-negative amounts and whole transaction counts are required.');
+    }
   }
 }
 

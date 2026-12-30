@@ -105,6 +105,8 @@ Follow `powerbi/POWER_BI_SETUP.md`. Import local input CSVs, or connect to the l
 - **MerchantSpending**: one row per named merchant and category. Amount remains null when missing.
 - **DimMonth**: one row per reporting month. Current data has a single available month.
 - **DimCategory**: unique category names, related to ExpenseCategories and MerchantSpending.
+- **DimMerchant**, **DimRecipient**, and **DimSender**: optional distinct-name dimensions for the three entity facts; do not merge identities based on similar names alone.
+- **DimDate**: daily date dimension for a future transaction ledger. The current monthly aggregates cannot join to exact days.
 
 Use one-to-many, single-direction relationships from dimensions to facts. During import, add the summary's reporting month to the four entity aggregate tables. Do not join incoming senders and outgoing recipients into expense categories. A proper transaction fact and daily date dimension can be added when dated transaction records are available.
 
