@@ -1,0 +1,2 @@
+report_month,currency,total_transactions,incoming_amount,incoming_count,outgoing_amount,outgoing_count,net_cash_flow,source
+2099-01,INR,4,120.00,1,80.00,3,40.00,Synthetic browser test

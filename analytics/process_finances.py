@@ -1,6 +1,13 @@
-from pathlib import Path
-import json
+from __future__ import annotations
 
+import json
+from decimal import Decimal
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -8,86 +15,209 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 OUTPUT_DIR = DATA_DIR / "processed"
+REPORT_MONTH = "2026-11"
 
 
-def clean_transactions(raw: pd.DataFrame) -> pd.DataFrame:
-    df = raw.copy()
-    df["transaction_id"] = df["transaction_id"].astype("string").str.strip()
-    df["transaction_date"] = pd.to_datetime(df["transaction_date"], errors="coerce")
-    df["account"] = df["account"].fillna("Unknown").str.strip()
-    df["category"] = df["category"].fillna("Other").str.strip()
-    df["description"] = df["description"].fillna("Uncategorized").str.strip()
-    df["transaction_type"] = df["transaction_type"].fillna("Expense").str.strip()
-    df["amount"] = pd.to_numeric(df["amount"], errors="coerce")
-
-    df = df.drop_duplicates(subset="transaction_id", keep="first")
-    df = df.dropna(subset=["transaction_id", "transaction_date", "amount"])
-    df = df[df["amount"] != 0].copy()
-
-    df["month"] = df["transaction_date"].dt.to_period("M").astype(str)
-    df["year"] = df["transaction_date"].dt.year
-    df["month_name"] = df["transaction_date"].dt.strftime("%b")
-    df["expense_amount"] = np.where(df["amount"] < 0, df["amount"].abs(), 0)
-    df["income_amount"] = np.where(df["amount"] > 0, df["amount"], 0)
-    return df
+def decimal_sum(values: pd.Series) -> Decimal:
+    return sum((Decimal(str(value)) for value in values.dropna()), Decimal("0.00"))
 
 
-def calculate_monthly_summary(df: pd.DataFrame) -> pd.DataFrame:
-    monthly = df.groupby(["month", "month_name", "year"], as_index=False).agg(
-        income=("income_amount", "sum"),
-        expenses=("expense_amount", "sum"),
-        transaction_count=("transaction_id", "count"),
+def read_source_data() -> dict[str, pd.DataFrame]:
+    names = {
+        "summary": "reporting_summary.csv",
+        "categories": "expense_categories.csv",
+        "outgoing": "outgoing_recipients.csv",
+        "incoming": "incoming_senders.csv",
+        "merchants": "merchant_spending.csv",
+    }
+    data = {key: pd.read_csv(DATA_DIR / filename, dtype="string") for key, filename in names.items()}
+    if data["summary"].empty:
+        raise ValueError("reporting_summary.csv must contain one monthly summary row.")
+    if len(data["summary"]) != 1:
+        raise ValueError("This report expects exactly one supplied monthly summary row.")
+    return data
+
+
+def amount_column(frame: pd.DataFrame, column: str) -> pd.Series:
+    return pd.to_numeric(frame[column], errors="coerce")
+
+
+def analyze(data: dict[str, pd.DataFrame]) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
+    summary_row = data["summary"].iloc[0]
+    categories = data["categories"].copy()
+    categories["amount"] = amount_column(categories, "amount")
+    categories["transaction_count"] = amount_column(categories, "transaction_count")
+
+    outgoing = data["outgoing"].copy()
+    outgoing["amount"] = amount_column(outgoing, "amount")
+    outgoing["transaction_count"] = amount_column(outgoing, "transaction_count")
+    incoming = data["incoming"].copy()
+    incoming["amount"] = amount_column(incoming, "amount")
+    incoming["transaction_count"] = amount_column(incoming, "transaction_count")
+    merchants = data["merchants"].copy()
+    merchants["amount"] = amount_column(merchants, "amount")
+
+    total_income = Decimal(str(summary_row["incoming_amount"]))
+    total_expenses = Decimal(str(summary_row["outgoing_amount"]))
+    net_cash_flow = Decimal(str(summary_row["net_cash_flow"]))
+    listed_expenses = decimal_sum(categories["amount"])
+    listed_income = decimal_sum(incoming["amount"])
+    listed_recipients = decimal_sum(outgoing["amount"])
+    listed_category_count = int(categories["transaction_count"].sum())
+    income_count = int(summary_row["incoming_count"])
+    expense_count = int(summary_row["outgoing_count"])
+    transaction_count = int(summary_row["total_transactions"])
+    if income_count + expense_count != transaction_count:
+        raise ValueError("Incoming and outgoing transaction counts do not match the reported total.")
+
+    category_share = np.divide(
+        categories["amount"].to_numpy(dtype=float),
+        float(listed_expenses),
+        out=np.zeros(len(categories), dtype=float),
+        where=float(listed_expenses) != 0,
+    ) * 100
+    categories["share_of_listed_categories_pct"] = np.round(category_share, 2)
+    categories["share_of_reported_expenses_pct"] = np.round(
+        categories["amount"].to_numpy(dtype=float) / float(total_expenses) * 100, 2
     )
-    monthly["net_cash_flow"] = monthly["income"] - monthly["expenses"]
-    monthly["savings_rate"] = np.where(
-        monthly["income"] > 0,
-        monthly["net_cash_flow"] / monthly["income"] * 100,
-        0,
-    )
-    return monthly.sort_values("month")
+    categories = categories.sort_values("amount", ascending=False).reset_index(drop=True)
+    categories["average_listed_payment"] = (
+        categories["amount"] / categories["transaction_count"]
+    ).round(2)
+
+    q1 = float(categories["amount"].quantile(0.25))
+    q3 = float(categories["amount"].quantile(0.75))
+    upper_fence = q3 + 1.5 * (q3 - q1)
+    outliers = categories.loc[categories["amount"] > upper_fence, "category"].tolist()
+    transfer_category = categories.loc[
+        categories["category"].str.startswith("Money Transfers"), "amount"
+    ]
+    transfer_amount = Decimal(str(transfer_category.iloc[0])) if not transfer_category.empty else Decimal("0")
+    merchant_missing = int(merchants["amount"].isna().sum())
+    identified_incoming_gap = total_income - listed_income
+    recipient_category_gap = listed_recipients - transfer_amount
+    gross_movement = total_income + total_expenses
+
+    summary = {
+        "report_month": str(summary_row["report_month"]),
+        "currency": str(summary_row["currency"]),
+        "total_transactions": transaction_count,
+        "incoming_amount": float(total_income),
+        "incoming_count": income_count,
+        "outgoing_amount": float(total_expenses),
+        "outgoing_count": expense_count,
+        "net_cash_flow": float(net_cash_flow),
+        "average_transaction_value": round(float(gross_movement / transaction_count), 2),
+        "listed_category_amount": float(listed_expenses),
+        "category_amount_gap": float(total_expenses - listed_expenses),
+        "listed_category_count": listed_category_count,
+        "unmapped_outgoing_count": expense_count - listed_category_count,
+        "identified_incoming_amount": float(listed_income),
+        "unitemized_incoming_amount": float(identified_incoming_gap),
+        "identified_incoming_coverage_pct": round(float(listed_income / total_income * 100), 2),
+        "listed_recipient_amount": float(listed_recipients),
+        "recipient_minus_transfer_category": float(recipient_category_gap),
+        "transfer_category_amount": float(transfer_amount),
+        "highest_expense_category": str(categories.iloc[0]["category"]),
+        "highest_expense_category_amount": float(categories.iloc[0]["amount"]),
+        "most_frequent_category": str(categories.sort_values("transaction_count", ascending=False).iloc[0]["category"]),
+        "most_frequent_category_count": int(categories["transaction_count"].max()),
+        "identified_merchants": int(len(merchants)),
+        "merchants_without_amount": merchant_missing,
+        "category_level_iqr_outliers": outliers,
+        "category_level_iqr_upper_fence": round(upper_fence, 2),
+        "data_grain": "monthly and entity aggregates; not individual transactions",
+        "date_grain": "month only; exact transaction dates not supplied",
+    }
+
+    dashboard = {
+        "summary": summary,
+        "categories": _records(categories, [
+            "category", "amount", "transaction_count",
+            "share_of_listed_categories_pct", "share_of_reported_expenses_pct",
+            "average_listed_payment",
+        ]),
+        "outgoing": _records(outgoing, ["recipient", "amount", "transaction_count", "details_status"]),
+        "incoming": _records(incoming, ["sender", "amount", "transaction_count", "details_status"]),
+        "merchants": _records(merchants, ["merchant", "category", "amount", "amount_status", "notes"]),
+        "data_quality": {
+            "category_amount_gap": float(total_expenses - listed_expenses),
+            "unmapped_outgoing_count": expense_count - listed_category_count,
+            "unitemized_incoming_amount": float(identified_incoming_gap),
+            "recipient_minus_transfer_category": float(recipient_category_gap),
+            "merchants_without_amount": merchant_missing,
+            "transaction_dates_supplied": False,
+            "transaction_rows_supplied": False,
+        },
+    }
+    return dashboard, categories, merchants
 
 
-def calculate_category_summary(df: pd.DataFrame) -> pd.DataFrame:
-    categories = df[df["expense_amount"] > 0].groupby("category", as_index=False).agg(
-        total_spend=("expense_amount", "sum"),
-        average_transaction=("expense_amount", "mean"),
-        transaction_count=("expense_amount", "count"),
-    )
-    total = categories["total_spend"].sum()
-    categories["percentage_of_expenses"] = np.where(
-        total > 0, categories["total_spend"] / total * 100, 0
-    )
-    return categories.sort_values("total_spend", ascending=False)
+def _records(frame: pd.DataFrame, columns: list[str]) -> list[dict]:
+    safe = frame[columns].astype(object).where(pd.notna(frame[columns]), None)
+    return safe.to_dict(orient="records")
+
+
+def create_charts(categories: pd.DataFrame, merchants: pd.DataFrame, dashboard: dict) -> None:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    plt.rcParams.update({
+        "font.family": "DejaVu Sans",
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.titleweight": "bold",
+        "figure.facecolor": "#f5f7f4",
+        "axes.facecolor": "#ffffff",
+    })
+
+    top = categories.head(10).sort_values("amount")
+    fig, axis = plt.subplots(figsize=(10, 5.5))
+    axis.barh(top["category"], top["amount"], color="#4d9276")
+    axis.set_title("November 2026 · listed category expenses")
+    axis.set_xlabel("Amount (₹)")
+    axis.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"₹{x:,.0f}"))
+    fig.tight_layout()
+    fig.savefig(OUTPUT_DIR / "category_expenses.png", dpi=160)
+    plt.close(fig)
+
+    s = dashboard["summary"]
+    fig, axis = plt.subplots(figsize=(7, 4.5))
+    bars = axis.bar(["Incoming", "Outgoing", "Net cash flow"], [
+        s["incoming_amount"], s["outgoing_amount"], s["net_cash_flow"],
+    ], color=["#4d9276", "#d27d68", "#c68e4e"])
+    axis.axhline(0, color="#8f9993", linewidth=0.8)
+    axis.set_title("November 2026 · reported monthly summary")
+    axis.set_ylabel("Amount (₹)")
+    axis.yaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"₹{x:,.0f}"))
+    axis.bar_label(bars, labels=[f"₹{value:,.2f}" for value in [
+        s["incoming_amount"], s["outgoing_amount"], s["net_cash_flow"],
+    ]], padding=3, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(OUTPUT_DIR / "monthly_cash_flow.png", dpi=160)
+    plt.close(fig)
+
+    priced = merchants.dropna(subset=["amount"]).nlargest(10, "amount").sort_values("amount")
+    fig, axis = plt.subplots(figsize=(10, 5.5))
+    axis.barh(priced["merchant"], priced["amount"], color="#789b88")
+    axis.set_title("Named merchants · disclosed amounts only")
+    axis.set_xlabel("Amount (₹)")
+    axis.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"₹{x:,.0f}"))
+    fig.tight_layout()
+    fig.savefig(OUTPUT_DIR / "known_merchant_amounts.png", dpi=160)
+    plt.close(fig)
 
 
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    transactions = pd.read_csv(DATA_DIR / "household_transactions.csv")
-    cleaned = clean_transactions(transactions)
-    monthly = calculate_monthly_summary(cleaned)
-    categories = calculate_category_summary(cleaned)
+    source = read_source_data()
+    dashboard, categories, merchants = analyze(source)
+    dashboard_path = OUTPUT_DIR / "dashboard_data.json"
+    dashboard_path.write_text(json.dumps(dashboard, indent=2, ensure_ascii=False), encoding="utf-8")
+    categories.to_csv(OUTPUT_DIR / "category_analysis.csv", index=False)
+    create_charts(categories, merchants, dashboard)
 
-    cleaned.to_csv(OUTPUT_DIR / "cleaned_transactions.csv", index=False)
-    monthly.to_csv(OUTPUT_DIR / "monthly_summary.csv", index=False)
-    categories.to_csv(OUTPUT_DIR / "category_summary.csv", index=False)
-
-    latest_month = monthly.iloc[-1]
-    kpis = {
-        "total_income": float(cleaned["income_amount"].sum()),
-        "total_expenses": float(cleaned["expense_amount"].sum()),
-        "net_cash_flow": float(cleaned["income_amount"].sum() - cleaned["expense_amount"].sum()),
-        "latest_month_income": float(latest_month["income"]),
-        "latest_month_expenses": float(latest_month["expenses"]),
-        "latest_month_net_cash_flow": float(latest_month["net_cash_flow"]),
-        "latest_month_savings_rate": float(latest_month["savings_rate"]),
-        "top_expense_category": categories.iloc[0]["category"],
-        "top_expense_category_amount": float(categories.iloc[0]["total_spend"]),
-    }
-    (OUTPUT_DIR / "kpi_summary.json").write_text(
-        json.dumps(kpis, indent=2), encoding="utf-8"
-    )
-
-    print(json.dumps(kpis, indent=2))
+    print(json.dumps(dashboard["summary"], indent=2, ensure_ascii=False))
+    print(f"\nDashboard JSON: {dashboard_path.relative_to(ROOT)}")
+    print("Charts: data/processed/category_expenses.png, monthly_cash_flow.png, known_merchant_amounts.png")
 
 
 if __name__ == "__main__":

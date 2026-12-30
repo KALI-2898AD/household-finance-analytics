@@ -3,3 +3,9 @@ __pycache__/
 .venv/
 .env
 .DS_Store
+/data/reporting_summary.csv
+/data/expense_categories.csv
+/data/outgoing_recipients.csv
+/data/incoming_senders.csv
+/data/merchant_spending.csv
+/data/processed/

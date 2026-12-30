@@ -1,10 +1,23 @@
+from __future__ import annotations
+
 import os
+from pathlib import Path
 
 import mysql.connector
 import pandas as pd
 
 
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data"
+
+
 def main() -> None:
+    summary = pd.read_csv(DATA / "reporting_summary.csv").iloc[0]
+    categories = pd.read_csv(DATA / "expense_categories.csv")
+    outgoing = pd.read_csv(DATA / "outgoing_recipients.csv")
+    incoming = pd.read_csv(DATA / "incoming_senders.csv")
+    merchants = pd.read_csv(DATA / "merchant_spending.csv")
+
     connection = mysql.connector.connect(
         host=os.getenv("MYSQL_HOST", "localhost"),
         port=int(os.getenv("MYSQL_PORT", "3306")),
@@ -13,45 +26,56 @@ def main() -> None:
         database=os.getenv("MYSQL_DATABASE", "household_finance"),
     )
     cursor = connection.cursor()
+    month = str(summary["report_month"])
 
-    transactions = pd.read_csv("data/household_transactions.csv")
-    cursor.execute("TRUNCATE TABLE transactions")
-    transaction_rows = [
-        tuple(row)
-        for row in transactions[
-            ["transaction_id", "transaction_date", "account", "category", "description", "transaction_type", "amount"]
-        ].itertuples(index=False, name=None)
-    ]
-    cursor.executemany(
+    # Delete child facts before replacing the one-month summary snapshot.
+    for table in ("expense_categories", "outgoing_recipients", "incoming_senders", "merchant_spending"):
+        cursor.execute(f"DELETE FROM {table} WHERE report_month = %s", (month,))
+    cursor.execute("DELETE FROM monthly_summary WHERE report_month = %s", (month,))
+    cursor.execute(
         """
-        INSERT INTO transactions
-        (transaction_id, transaction_date, account, category, description, transaction_type, amount)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO monthly_summary
+        (report_month, currency, total_transactions, incoming_amount, incoming_count,
+         outgoing_amount, outgoing_count, net_cash_flow, source_label)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
-        transaction_rows,
+        (
+            month, str(summary["currency"]), int(summary["total_transactions"]),
+            float(summary["incoming_amount"]), int(summary["incoming_count"]),
+            float(summary["outgoing_amount"]), int(summary["outgoing_count"]),
+            float(summary["net_cash_flow"]), str(summary["source"]),
+        ),
     )
-
-    budgets = pd.read_csv("data/budgets.csv")
-    cursor.execute("TRUNCATE TABLE budgets")
     cursor.executemany(
-        "INSERT INTO budgets (month, category, budget_amount) VALUES (%s, %s, %s)",
-        [tuple(row) for row in budgets.itertuples(index=False, name=None)],
+        "INSERT INTO expense_categories VALUES (%s, %s, %s, %s)",
+        [(month, row.category, float(row.amount), int(row.transaction_count))
+         for row in categories.itertuples(index=False)],
     )
-
-    goals = pd.read_csv("data/savings_goals.csv")
-    cursor.execute("TRUNCATE TABLE savings_goals")
     cursor.executemany(
-        """
-        INSERT INTO savings_goals (goal_name, target_amount, current_amount, target_date)
-        VALUES (%s, %s, %s, %s)
-        """,
-        [tuple(row) for row in goals.itertuples(index=False, name=None)],
+        "INSERT INTO outgoing_recipients VALUES (%s, %s, %s, %s, %s)",
+        [(month, row.recipient, float(row.amount),
+          None if pd.isna(row.transaction_count) else int(row.transaction_count),
+          row.details_status)
+         for row in outgoing.itertuples(index=False)],
     )
-
+    cursor.executemany(
+        "INSERT INTO incoming_senders VALUES (%s, %s, %s, %s, %s)",
+        [(month, row.sender, float(row.amount),
+          None if pd.isna(row.transaction_count) else int(row.transaction_count),
+          row.details_status)
+         for row in incoming.itertuples(index=False)],
+    )
+    cursor.executemany(
+        "INSERT INTO merchant_spending VALUES (%s, %s, %s, %s, %s, %s)",
+        [(month, row.merchant, row.category,
+          None if pd.isna(row.amount) else float(row.amount),
+          row.amount_status, None if pd.isna(row.notes) else row.notes)
+         for row in merchants.itertuples(index=False)],
+    )
     connection.commit()
     cursor.close()
     connection.close()
-    print("Loaded transactions, budgets and savings goals into MySQL.")
+    print(f"Loaded aggregate November {month} data into MySQL; no transaction rows were created.")
 
 
 if __name__ == "__main__":

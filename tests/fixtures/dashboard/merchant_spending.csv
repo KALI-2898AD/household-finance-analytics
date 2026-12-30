@@ -1,0 +1,3 @@
+merchant,category,amount,amount_status,notes
+Example shop,Food,12.00,reported,
+Unknown amount shop,Food,,not supplied,

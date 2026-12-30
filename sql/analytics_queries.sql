@@ -1,57 +1,70 @@
 USE household_finance;
 
--- Total income, expenses and net cash flow
+-- Reported top-line monthly figures. Incoming and outgoing remain separate.
 SELECT
-    SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END) AS total_income,
-    SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END) AS total_expenses,
-    SUM(amount) AS net_cash_flow
-FROM transactions;
+    report_month,
+    currency,
+    incoming_amount AS total_income,
+    outgoing_amount AS total_expenses,
+    net_cash_flow,
+    total_transactions,
+    incoming_count,
+    outgoing_count
+FROM monthly_summary;
 
--- Monthly income, expenses and savings rate
-SELECT
-    month,
-    SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END) AS income,
-    SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END) AS expenses,
-    SUM(amount) AS net_cash_flow,
-    ROUND(
-        SUM(amount) / NULLIF(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) * 100,
-        2
-    ) AS savings_rate_percent
-FROM transactions
-GROUP BY month
-ORDER BY month;
-
--- Category-wise spending
+-- Category-listed spending share uses only the listed category subtotal.
+-- It is intentionally not forced to sum to 100% of reported expenses.
 SELECT
     category,
-    SUM(ABS(amount)) AS total_spend,
-    COUNT(*) AS transaction_count,
-    ROUND(AVG(ABS(amount)), 2) AS average_transaction
-FROM transactions
-WHERE amount < 0
-GROUP BY category
-ORDER BY total_spend DESC;
+    amount,
+    transaction_count,
+    ROUND(amount / NULLIF(SUM(amount) OVER (PARTITION BY report_month), 0) * 100, 2)
+        AS share_of_listed_categories_pct
+FROM expense_categories
+WHERE report_month = '2026-11'
+ORDER BY amount DESC;
 
--- Latest month budget versus actual spending
+-- Explicit category amount and count reconciliation.
 SELECT
-    b.category,
-    b.budget_amount,
-    COALESCE(SUM(CASE WHEN t.amount < 0 THEN ABS(t.amount) ELSE 0 END), 0) AS actual_spend,
-    b.budget_amount -
-        COALESCE(SUM(CASE WHEN t.amount < 0 THEN ABS(t.amount) ELSE 0 END), 0) AS remaining_budget
-FROM budgets b
-LEFT JOIN transactions t
-    ON t.category = b.category
-   AND t.month = b.month
-WHERE b.month = '2026-12'
-GROUP BY b.category, b.budget_amount
-ORDER BY actual_spend DESC;
+    s.report_month,
+    s.outgoing_amount AS reported_expenses,
+    COALESCE(SUM(c.amount), 0) AS listed_category_expenses,
+    s.outgoing_amount - COALESCE(SUM(c.amount), 0) AS unreconciled_amount,
+    s.outgoing_count AS reported_outgoing_count,
+    COALESCE(SUM(c.transaction_count), 0) AS listed_category_count,
+    s.outgoing_count - COALESCE(SUM(c.transaction_count), 0) AS unlisted_category_count
+FROM monthly_summary s
+LEFT JOIN expense_categories c ON c.report_month = s.report_month
+GROUP BY s.report_month, s.outgoing_amount, s.outgoing_count;
 
--- Savings goal progress
-SELECT
-    goal_name,
-    target_amount,
-    current_amount,
-    ROUND(current_amount / target_amount * 100, 2) AS completion_percent,
-    target_date
-FROM savings_goals;
+-- Identified incoming sender amounts. This is a partial list in the supplied report.
+SELECT sender, amount, transaction_count
+FROM incoming_senders
+WHERE report_month = '2026-11'
+ORDER BY amount DESC;
+
+-- Top 10 listed outgoing recipients. Counts may be NULL in source data.
+SELECT recipient, amount, transaction_count, details_status
+FROM outgoing_recipients
+WHERE report_month = '2026-11'
+ORDER BY amount DESC
+LIMIT 10;
+
+-- Category frequency; this does not cover every reported outgoing payment.
+SELECT category, transaction_count, amount
+FROM expense_categories
+WHERE report_month = '2026-11'
+ORDER BY transaction_count DESC, amount DESC;
+
+-- Known merchant amounts only; NULL means the amount was not provided.
+SELECT merchant, category, amount, amount_status
+FROM merchant_spending
+WHERE report_month = '2026-11'
+ORDER BY amount DESC;
+
+-- Top 10 merchants with disclosed amounts only.
+SELECT merchant, category, amount
+FROM merchant_spending
+WHERE report_month = '2026-11' AND amount IS NOT NULL
+ORDER BY amount DESC
+LIMIT 10;
