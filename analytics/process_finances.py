@@ -32,9 +32,7 @@ def read_source_data() -> dict[str, pd.DataFrame]:
     }
     data = {key: pd.read_csv(DATA_DIR / filename, dtype="string") for key, filename in names.items()}
     if data["summary"].empty:
-        raise ValueError("reporting_summary.csv must contain one monthly summary row.")
-    if len(data["summary"]) != 1:
-        raise ValueError("This report expects exactly one supplied monthly summary row.")
+        raise ValueError("reporting_summary.csv must contain at least one monthly summary row.")
     return data
 
 
@@ -48,7 +46,18 @@ def amount_column(frame: pd.DataFrame, column: str) -> pd.Series:
 
 
 def analyze(data: dict[str, pd.DataFrame]) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
-    summary_row = data["summary"].iloc[0]
+    summary_frame = data["summary"].copy()
+    if summary_frame["report_month"].duplicated().any():
+        raise ValueError("Monthly summary contains duplicate report_month values.")
+    if not summary_frame["report_month"].astype("string").str.fullmatch(r"\d{4}-\d{2}").all():
+        raise ValueError("Every report_month must use YYYY-MM format.")
+    summary_frame = summary_frame.sort_values("report_month").reset_index(drop=True)
+    for column in (
+        "total_transactions", "incoming_amount", "incoming_count",
+        "outgoing_amount", "outgoing_count", "net_cash_flow",
+    ):
+        summary_frame[column] = amount_column(summary_frame, column)
+    summary_row = summary_frame.iloc[-1]
     for key in ("categories", "outgoing", "incoming", "merchants"):
         if data[key].empty:
             raise ValueError(f"{key} CSV must contain at least one data row.")
@@ -57,7 +66,7 @@ def analyze(data: dict[str, pd.DataFrame]) -> tuple[dict, pd.DataFrame, pd.DataF
         "outgoing_amount", "outgoing_count", "net_cash_flow",
     )
     for column in required_summary_numbers:
-        if pd.isna(pd.to_numeric(summary_row[column], errors="coerce")):
+        if summary_frame[column].isna().any():
             raise ValueError(f"Monthly summary field {column} must be a valid number.")
     categories = data["categories"].copy()
     categories["amount"] = amount_column(categories, "amount")
@@ -79,12 +88,19 @@ def analyze(data: dict[str, pd.DataFrame]) -> tuple[dict, pd.DataFrame, pd.DataF
         for column in columns:
             if frame[column].isna().any():
                 raise ValueError(f"{label} {column} values are required; use blanks only where the source omits an optional field.")
-    if not np.equal(
-        amount_column(data["summary"], "total_transactions").to_numpy() % 1, 0
-    ).all():
+    if not np.equal(summary_frame["total_transactions"].to_numpy() % 1, 0).all():
         raise ValueError("The monthly total transaction count must be a whole number.")
+    if not np.equal(summary_frame[["incoming_count", "outgoing_count"]].to_numpy() % 1, 0).all():
+        raise ValueError("Monthly incoming and outgoing counts must be whole numbers.")
     if not np.equal(categories["transaction_count"].to_numpy() % 1, 0).all():
         raise ValueError("Category transaction counts must be whole numbers.")
+    for row in summary_frame.itertuples(index=False):
+        if row.incoming_count + row.outgoing_count != row.total_transactions:
+            raise ValueError(f"Transaction counts for {row.report_month} do not add up.")
+        if Decimal(str(row.net_cash_flow)) != Decimal(str(row.incoming_amount)) - Decimal(str(row.outgoing_amount)):
+            raise ValueError(f"Net cash flow for {row.report_month} does not equal income minus expenses.")
+        if row.currency != "INR":
+            raise ValueError(f"Unsupported currency for {row.report_month}: {row.currency}")
 
     total_income = Decimal(str(summary_row["incoming_amount"]))
     total_expenses = Decimal(str(summary_row["outgoing_amount"]))
@@ -139,6 +155,19 @@ def analyze(data: dict[str, pd.DataFrame]) -> tuple[dict, pd.DataFrame, pd.DataF
     recipient_category_gap = listed_recipients - transfer_amount
     gross_movement = total_income + total_expenses
 
+    period_summaries = [
+        {
+            "report_month": str(row.report_month),
+            "currency": str(row.currency),
+            "total_transactions": int(row.total_transactions),
+            "incoming_amount": float(row.incoming_amount),
+            "incoming_count": int(row.incoming_count),
+            "outgoing_amount": float(row.outgoing_amount),
+            "outgoing_count": int(row.outgoing_count),
+            "net_cash_flow": float(row.net_cash_flow),
+        }
+        for row in summary_frame.itertuples(index=False)
+    ]
     summary = {
         "report_month": str(summary_row["report_month"]),
         "currency": str(summary_row["currency"]),
@@ -169,6 +198,7 @@ def analyze(data: dict[str, pd.DataFrame]) -> tuple[dict, pd.DataFrame, pd.DataF
         "category_level_iqr_upper_fence": round(upper_fence, 2),
         "data_grain": "monthly and entity aggregates; not individual transactions",
         "date_grain": "month only; exact transaction dates not supplied",
+        "summaries": period_summaries,
     }
 
     dashboard = {
@@ -221,17 +251,39 @@ def create_charts(categories: pd.DataFrame, merchants: pd.DataFrame, dashboard: 
     plt.close(fig)
 
     s = dashboard["summary"]
+    periods = s["summaries"]
     fig, axis = plt.subplots(figsize=(7, 4.5))
-    bars = axis.bar(["Incoming", "Outgoing", "Net cash flow"], [
-        s["incoming_amount"], s["outgoing_amount"], s["net_cash_flow"],
-    ], color=["#4d9276", "#d27d68", "#c68e4e"])
-    axis.axhline(0, color="#8f9993", linewidth=0.8)
-    axis.set_title("November 2026 · reported monthly summary")
+    if len(periods) > 1:
+        month_positions = np.arange(len(periods))
+        width = 0.36
+        axis.bar(
+            month_positions - width / 2,
+            [period["incoming_amount"] for period in periods],
+            width,
+            color="#4d9276",
+            label="Incoming",
+        )
+        axis.bar(
+            month_positions + width / 2,
+            [period["outgoing_amount"] for period in periods],
+            width,
+            color="#d27d68",
+            label="Outgoing",
+        )
+        axis.set_xticks(month_positions, [period["report_month"] for period in periods])
+        axis.legend(frameon=False)
+        axis.set_title("Reported monthly income and expenses")
+    else:
+        bars = axis.bar(["Incoming", "Outgoing", "Net cash flow"], [
+            s["incoming_amount"], s["outgoing_amount"], s["net_cash_flow"],
+        ], color=["#4d9276", "#d27d68", "#c68e4e"])
+        axis.axhline(0, color="#8f9993", linewidth=0.8)
+        axis.bar_label(bars, labels=[f"₹{value:,.2f}" for value in [
+            s["incoming_amount"], s["outgoing_amount"], s["net_cash_flow"],
+        ]], padding=3, fontsize=8)
+        axis.set_title("Reported monthly income, expenses and net cash flow")
     axis.set_ylabel("Amount (₹)")
     axis.yaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"₹{x:,.0f}"))
-    axis.bar_label(bars, labels=[f"₹{value:,.2f}" for value in [
-        s["incoming_amount"], s["outgoing_amount"], s["net_cash_flow"],
-    ]], padding=3, fontsize=8)
     fig.tight_layout()
     fig.savefig(OUTPUT_DIR / "monthly_cash_flow.png", dpi=160)
     plt.close(fig)

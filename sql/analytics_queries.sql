@@ -68,3 +68,27 @@ FROM merchant_spending
 WHERE report_month = '2026-11' AND amount IS NOT NULL
 ORDER BY amount DESC
 LIMIT 10;
+
+-- User-entered budget versus listed category actuals.
+-- Actuals are incomplete while the category-to-summary gap is unresolved.
+SELECT
+    b.report_month,
+    b.category,
+    b.budget_amount,
+    c.amount AS listed_category_actual,
+    b.budget_amount - c.amount AS plan_remaining
+FROM budgets b
+LEFT JOIN expense_categories c
+    ON c.report_month = b.report_month
+   AND c.category = b.category
+ORDER BY b.report_month DESC, b.category;
+
+-- User-entered savings goal progress; no goal values are inferred from transactions.
+SELECT
+    goal_name,
+    target_amount,
+    current_amount,
+    ROUND(current_amount / NULLIF(target_amount, 0) * 100, 2) AS progress_pct,
+    target_date
+FROM savings_goals
+ORDER BY goal_name;

@@ -12,7 +12,11 @@ DATA = ROOT / "data"
 
 
 def main() -> None:
-    summary = pd.read_csv(DATA / "reporting_summary.csv").iloc[0]
+    summaries = pd.read_csv(DATA / "reporting_summary.csv").sort_values("report_month")
+    if summaries.empty:
+        raise ValueError("reporting_summary.csv has no monthly summary rows.")
+    if summaries["report_month"].duplicated().any():
+        raise ValueError("reporting_summary.csv contains duplicate months.")
     categories = pd.read_csv(DATA / "expense_categories.csv")
     outgoing = pd.read_csv(DATA / "outgoing_recipients.csv")
     incoming = pd.read_csv(DATA / "incoming_senders.csv")
@@ -26,26 +30,35 @@ def main() -> None:
         database=os.getenv("MYSQL_DATABASE", "household_finance"),
     )
     cursor = connection.cursor()
-    month = str(summary["report_month"])
+    for row in summaries.itertuples(index=False):
+        cursor.execute(
+            """
+            INSERT INTO monthly_summary
+            (report_month, currency, total_transactions, incoming_amount, incoming_count,
+             outgoing_amount, outgoing_count, net_cash_flow, source_label)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON DUPLICATE KEY UPDATE
+                currency = VALUES(currency),
+                total_transactions = VALUES(total_transactions),
+                incoming_amount = VALUES(incoming_amount),
+                incoming_count = VALUES(incoming_count),
+                outgoing_amount = VALUES(outgoing_amount),
+                outgoing_count = VALUES(outgoing_count),
+                net_cash_flow = VALUES(net_cash_flow),
+                source_label = VALUES(source_label)
+            """,
+            (
+                str(row.report_month), str(row.currency), int(row.total_transactions),
+                float(row.incoming_amount), int(row.incoming_count),
+                float(row.outgoing_amount), int(row.outgoing_count),
+                float(row.net_cash_flow), str(row.source),
+            ),
+        )
+    month = str(summaries.iloc[-1]["report_month"])
 
-    # Delete child facts before replacing the one-month summary snapshot.
+    # Entity aggregates only describe the latest summary month in this source.
     for table in ("expense_categories", "outgoing_recipients", "incoming_senders", "merchant_spending"):
         cursor.execute(f"DELETE FROM {table} WHERE report_month = %s", (month,))
-    cursor.execute("DELETE FROM monthly_summary WHERE report_month = %s", (month,))
-    cursor.execute(
-        """
-        INSERT INTO monthly_summary
-        (report_month, currency, total_transactions, incoming_amount, incoming_count,
-         outgoing_amount, outgoing_count, net_cash_flow, source_label)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-        """,
-        (
-            month, str(summary["currency"]), int(summary["total_transactions"]),
-            float(summary["incoming_amount"]), int(summary["incoming_count"]),
-            float(summary["outgoing_amount"]), int(summary["outgoing_count"]),
-            float(summary["net_cash_flow"]), str(summary["source"]),
-        ),
-    )
     cursor.executemany(
         "INSERT INTO expense_categories VALUES (%s, %s, %s, %s)",
         [(month, row.category, float(row.amount), int(row.transaction_count))

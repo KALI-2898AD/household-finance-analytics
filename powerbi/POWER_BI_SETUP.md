@@ -107,36 +107,57 @@ SUM ( IncomingSenders[amount] )
 - Category expense distribution.
 - Reconciliation warning and data-coverage note.
 
-### Categories
+### Expenses
 
 - Bar chart by category amount and share.
 - Table with category, amount, source-provided count and average per listed count.
-- Category slicer.
-
-### People & transfers
-
 - Top 10 outgoing recipient amounts.
 - Identified incoming sender amounts.
-- Search/name slicer.
+- Disclosed merchant amounts.
 - Clearly mark incoming sender list as partial and recipient/category totals as unreconciled.
 
-### Merchants
+### Monthly trends
 
-- Known merchant amount chart and merchant/category table.
-- Leave unavailable amounts blank; label them as missing rather than zero.
+- Compare income, expenses and net cash flow by `DimMonth`.
+- One month is available in the supplied report, so show the snapshot and a note rather than a trend claim.
+- Do not create a daily trend from the month-only aggregate.
 
-### Data quality
+### Budget planner and savings goals
 
-- Show amount and count reconciliation gaps.
-- Show partial incoming coverage, recipient mismatch, missing merchant details and absent transaction dates.
+- These are not in the supplied data. For a Power BI version, create or import separate user-entered `Budgets` (`report_month`, `category`, `budget_amount`) and `SavingsGoals` (`goal_name`, `target_amount`, `current_amount`, optional `target_date`) tables. Keep them in a private source.
+- Relate `Budgets` to `DimMonth` and `DimCategory`. Keep `SavingsGoals` separate unless goals get a real date/category mapping.
+- Do not prefill a budget or savings target from the November report. Keep budget actuals subject to the source category reconciliation gap.
+
+```DAX
+Budget Amount =
+SUM ( Budgets[budget_amount] )
+
+Budget Actual (Listed Categories) =
+[Category-wise Spending]
+
+Budget Remaining =
+[Budget Amount] - [Budget Actual (Listed Categories)]
+
+Savings Goal Target =
+SUM ( SavingsGoals[target_amount] )
+
+Savings Amount Entered =
+SUM ( SavingsGoals[current_amount] )
+
+Savings Goal Progress % =
+DIVIDE ( [Savings Amount Entered], [Savings Goal Target] )
+```
+
+Budget actual is limited to the source-listed category amounts and does not include the unresolved expense gap. A savings goal progress measure is based only on values the user supplied.
 
 ### Insights
 
 - Identify largest and most frequent listed categories.
+- Show amount/count gaps, partial sender coverage, recipient mismatch, missing merchant details and absent transaction dates.
 - Discuss optional spending reviews without claiming exact daily patterns or treating all transfers as consumption.
 
 ## Slicers and date limitation
 
-Use `DimMonth[report_month]`, `DimCategory[category]`, and merchant/recipient name fields. Distinguish incoming versus outgoing by separate visuals/fact tables. The source provides one reporting month and no exact dates, so a daily transaction-date slicer or monthly trend line would be misleading.
+Use `DimMonth[report_month]`, `DimCategory[category]`, and merchant/recipient name fields. Distinguish incoming versus outgoing by separate visuals/fact tables. The source provides one reporting month and no exact dates, so a daily transaction-date slicer would be misleading. A monthly comparison can use the summary table if real additional months are added.
 
 Import `Household_Finance_Theme.json` from the Power BI **View > Themes > Browse for themes** menu.

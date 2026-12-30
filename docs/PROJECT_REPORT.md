@@ -74,13 +74,13 @@ For a future complete export, create `Transactions` with transaction ID (text), 
 ## Dashboard explanation
 
 - **Overview**: reported income, outgoings, net flow, transaction count, average gross movement per reported payment, highest category, inflow/outflow comparison, and reconciliation summary.
-- **Categories**: ranked category amounts, listed-category share, reported-total share, count and average per listed count; includes a category filter.
-- **People & transfers**: top 10 supplied outgoing recipient totals and identified incoming sender totals, with search and clear partial-coverage notes.
-- **Merchants**: named merchant amounts and categories; search/filter; unavailable amounts remain visibly blank.
-- **Data quality**: amount/count gaps, partial sender coverage, recipient/category mismatch, missing merchant details, and absent transaction dates.
-- **Insights**: grounded observations and practical questions to investigate, not invented daily patterns or financial advice.
+- **Expenses**: ranked category totals and percentages, source counts, disclosed merchant details, top outgoing recipients, and partial incoming sender details.
+- **Monthly trends**: compares multiple real monthly summary rows. With only one period supplied, it presents a single-period view and says more monthly records are needed.
+- **Budget planner**: lets the user enter or update category budgets for the selected reporting month. Plans persist in browser local storage. Actuals are shown only for supplied categories; categories absent from source are labelled actual unavailable.
+- **Savings goals**: lets the user enter a goal name, target, saved amount, and optional target date. The app does not infer a goal or balance from the payment summary.
+- **Insights**: grounded recommendations plus reconciliation, partial coverage, missing details, and absent-date warnings.
 
-The browser reads selected CSV files locally. The public GitHub repository intentionally does not contain the personal source data.
+The browser reads selected CSV files locally and stores dashboard data, budgets, and goals in that browser's local storage. **Clear local data** removes them. The public GitHub repository intentionally does not contain personal source data.
 
 ## Key insights and recommendations
 
@@ -109,7 +109,7 @@ The browser reads selected CSV files locally. The public GitHub repository inten
 
 **How was the data collected and processed?** The supplied Google Pay summary was transcribed into five aggregate CSV datasets. Python/Pandas loads each grain separately; NumPy calculates shares and Matplotlib generates charts. Missing values stay null.
 
-**How was Power BI used?** Aggregate facts are separated by grain, with month and category dimensions. DAX calculates top-line KPIs and category/merchant rankings. The guide explains why a transaction-date slicer cannot be supported by this source.
+**How was Power BI used?** Aggregate facts are separated by grain, with month and category dimensions. DAX calculates top-line KPIs and category/merchant rankings. The guide explains why a transaction-date slicer cannot be supported by this source. Budget and goal entry currently works in the browser only; those local values are not connected to Power BI.
 
 **What was the main challenge?** Multiple partial lists have different scopes and do not reconcile. The solution reports those differences and avoids double-counting or synthetic transaction rows.
 

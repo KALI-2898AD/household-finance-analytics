@@ -54,6 +54,23 @@ CREATE TABLE IF NOT EXISTS merchant_spending (
     FOREIGN KEY (report_month) REFERENCES monthly_summary(report_month)
 );
 
+-- User-authored plans; these values are not part of the Google Pay source data.
+CREATE TABLE IF NOT EXISTS budgets (
+    report_month CHAR(7) NOT NULL,
+    category VARCHAR(100) NOT NULL,
+    budget_amount DECIMAL(14,2) NOT NULL,
+    PRIMARY KEY (report_month, category)
+);
+
+CREATE TABLE IF NOT EXISTS savings_goals (
+    goal_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    goal_name VARCHAR(100) NOT NULL,
+    target_amount DECIMAL(14,2) NOT NULL,
+    current_amount DECIMAL(14,2) NOT NULL,
+    target_date DATE NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- For a future complete export only: do not populate this from the current aggregates.
 CREATE TABLE IF NOT EXISTS transactions (
     transaction_id VARCHAR(100) PRIMARY KEY,

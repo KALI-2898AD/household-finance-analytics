@@ -16,10 +16,10 @@
     <p class="nav-label">WORKSPACE</p>
     <nav class="nav" aria-label="Dashboard sections">
       <button class="nav-item active" data-view="overview"><span class="nav-icon">▦</span>Overview</button>
-      <button class="nav-item" data-view="categories"><span class="nav-icon">◒</span>Categories</button>
-      <button class="nav-item" data-view="people"><span class="nav-icon">♧</span>People & transfers</button>
-      <button class="nav-item" data-view="merchants"><span class="nav-icon">▤</span>Merchants</button>
-      <button class="nav-item" data-view="quality"><span class="nav-icon">◉</span>Data quality</button>
+      <button class="nav-item" data-view="expenses"><span class="nav-icon">◒</span>Expenses</button>
+      <button class="nav-item" data-view="trends"><span class="nav-icon">↗</span>Monthly trends</button>
+      <button class="nav-item" data-view="budget"><span class="nav-icon">▤</span>Budget planner</button>
+      <button class="nav-item" data-view="goals"><span class="nav-icon">◎</span>Savings goals</button>
       <button class="nav-item" data-view="recommendations"><span class="nav-icon">✧</span>Insights</button>
     </nav>
     <div class="sidebar-note">
@@ -39,12 +39,13 @@
       <div class="top-actions">
         <label class="month-pill">◷ <span id="periodLabel">Nov 2026 · monthly aggregate</span></label>
         <label for="dataFiles" class="button secondary-button">Load data files</label>
+        <button id="clearLocalData" class="button text-button" type="button" hidden>Clear local data</button>
         <input id="dataFiles" type="file" accept=".csv,text/csv" multiple hidden />
       </div>
     </header>
     <section class="privacy-banner" id="privacyBanner">
       <span class="privacy-icon">i</span>
-      <p><strong>Your original transaction dates were not provided.</strong> This report uses monthly and entity-level aggregates only. Load the five CSV files from <code>data/</code> to view the dashboard; no per-transaction rows or dates are invented.</p>
+      <p id="privacyMessage"><strong>Source data is aggregate-only.</strong> Your original transaction dates were not provided. Upload the five CSV files to view your report. Personal data stays in this browser and is not published to GitHub; budget plans and goals are also stored locally.</p>
       <button id="dismissBanner" aria-label="Dismiss notice">×</button>
     </section>
     <div id="viewRoot" aria-live="polite"></div>

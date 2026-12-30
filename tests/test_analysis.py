@@ -49,8 +49,26 @@ class AnalysisTests(unittest.TestCase):
 
     def test_top_level_incoming_outgoing_counts_are_validated(self):
         self.data["summary"].loc[0, "total_transactions"] = "5"
-        with self.assertRaisesRegex(ValueError, "counts do not match"):
+        with self.assertRaisesRegex(ValueError, "do not add up"):
             analyze(self.data)
+
+    def test_multiple_real_monthly_summaries_are_available_for_trends(self):
+        second_month = self.data["summary"].iloc[0].copy()
+        second_month["report_month"] = "2099-02"
+        second_month["incoming_amount"] = "130.00"
+        second_month["outgoing_amount"] = "60.00"
+        second_month["net_cash_flow"] = "70.00"
+        self.data["summary"] = pd.concat(
+            [self.data["summary"], pd.DataFrame([second_month])],
+            ignore_index=True,
+        )
+
+        dashboard, _, _ = analyze(self.data)
+
+        self.assertEqual(dashboard["summary"]["report_month"], "2099-02")
+        self.assertEqual(len(dashboard["summary"]["summaries"]), 2)
+        self.assertEqual(dashboard["summary"]["summaries"][0]["net_cash_flow"], 40.0)
+        self.assertEqual(dashboard["summary"]["summaries"][1]["net_cash_flow"], 70.0)
 
 
 if __name__ == "__main__":
